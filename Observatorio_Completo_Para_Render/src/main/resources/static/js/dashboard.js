@@ -130,6 +130,7 @@ async function consultarTabla(tabla,campos){
 }
 async function cargar(){
  if(!config.url||!config.anonKey||config.url.includes('REEMPLAZAR')){aviso('Configura URL y clave pública en supabase-config.js');return;}
+ window.registrarAnalitica?.('consulta_indicador',crypto.randomUUID(),'dashboard_cargar_datos');
  aviso('Cargando denuncias mensuales SIDPOL y homicidios INEI…');
  try{
   [filas,homicidios,homicidiosNacionales]=await Promise.all([
@@ -145,10 +146,12 @@ async function cargar(){
 
 // Exportaciones locales: se calculan desde los mismos registros y filtros que los gráficos.
 function descargarCsv(nombre,encabezados,registros){
+ const accion=nombre.startsWith('distribucion_delitos')?'dashboard_exportar_tipos':nombre.startsWith('evolucion_mensual')?'dashboard_exportar_evolucion_mensual':nombre.startsWith('comparacion_anual')?'dashboard_exportar_evolucion_anual':nombre.startsWith('registros_filtrados')?'dashboard_exportar_detalle':'dashboard_exportar_distritos';
+ 
  const escapar=v=>{let x=String(v??'');if(/^[=+@\-]/.test(x))x="'"+x;return '"'+x.replace(/"/g,'""')+'"';};
  const contenido='\uFEFF'+[encabezados,...registros].map(f=>f.map(escapar).join(';')).join('\r\n');
  const url=URL.createObjectURL(new Blob([contenido],{type:'text/csv;charset=utf-8'}));
- const a=document.createElement('a');a.href=url;a.download=nombre;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ const a=document.createElement('a');a.href=url;a.download=nombre;a.click();window.registrarAnalitica?.('descargar_datos',crypto.randomUUID(),accion);setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 function geoActual(){return [$('filtro-departamento').value,$('filtro-provincia').value,$('filtro-distrito-visible').value];}
 function nombreArchivo(prefijo){return `${prefijo}_${new Date().toISOString().slice(0,10)}.csv`;}

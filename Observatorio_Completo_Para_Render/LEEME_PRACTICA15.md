@@ -9,4 +9,8 @@ La carpeta `Observatorio_Completo_Para_Render` conserva el proyecto original y a
 - **Normalizadores locales de logs:** `observabilidad/herramientas/`
 - **Script SQL de la tabla analítica:** `database/15_observabilidad.sql`
 
-Antes de ejecutar SQL en Supabase, verifica si ya existe una tabla equivalente. Los archivos de evidencia no contienen resultados simulados: completa las pruebas y el informe con datos reales de tu equipo.
+El registro de eventos del frontend muestra la ruta (`pagina`) y el control (`accion`) para distinguir, por ejemplo, las exportaciones de `/dashboard` y `/indicadores`. El backend correlaciona las consultas mediante `request_id` cuando el navegador lo envía.
+
+Ejecuta la versión actualizada de `database/15_observabilidad.sql` en Supabase para crear la tabla o añadir las columnas faltantes de forma segura. Conserva las filas existentes. Después, despliega la aplicación; los datos de Dashboard se consultan desde Supabase en el navegador y por eso se registran como eventos Frontend, mientras que Indicadores, Comparaciones y Mapa generan además eventos Backend.
+
+Los archivos de evidencia no contienen resultados simulados: completa las pruebas y el informe con datos reales de tu equipo.
