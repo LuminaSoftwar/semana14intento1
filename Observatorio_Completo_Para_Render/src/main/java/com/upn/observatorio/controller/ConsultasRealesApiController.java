@@ -5,6 +5,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.http.*;
 import com.upn.observatorio.service.ObservabilidadService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import java.util.*;
 
 @RestController
@@ -18,7 +19,7 @@ public class ConsultasRealesApiController {
   @RequestParam(defaultValue="Todos") String departamento,@RequestParam(defaultValue="Todos") String provincia,
   @RequestParam(defaultValue="Todos") String distrito,@RequestParam(defaultValue="0") int mes,
   @RequestParam(defaultValue="anio") String agrupar,HttpServletRequest request){
-  long started=System.nanoTime(); String rid=request.getHeader("X-Request-ID"); observabilidad.registrar("backend","consulta_iniciada","iniciada",rid,null);
+  long started=System.nanoTime(); String rid=request.getHeader("X-Request-ID"),page=pagePath(request),action=actionName(request,"consulta_indicador"); observabilidad.registrar("backend","consulta_iniciada","iniciada",rid,null,page,action);
   try {
   if(desde<2022||hasta>2025||desde>hasta)throw new IllegalArgumentException("Periodo fuera de rango");
   if(mes<0||mes>12)throw new IllegalArgumentException("Mes inválido");
@@ -42,8 +43,16 @@ public class ConsultasRealesApiController {
   String sql="SELECT "+campo+" AS etiqueta, SUM(cantidad) AS cantidad FROM "+tabla+where+" GROUP BY "+campo+" ORDER BY "+(agrupar.equals("anio")||agrupar.equals("mes")?"etiqueta":"cantidad DESC")+" LIMIT 2000";
   List<Map<String,Object>> filas=db.queryForList(sql,args.toArray());
   Long totalReal=db.queryForObject("SELECT COALESCE(SUM(cantidad),0) FROM "+tabla+where,Long.class,args.toArray());
-  Map<String,Object> out=new LinkedHashMap<>();out.put("filas",filas);out.put("fuente",hom?"INEI/CEIC - homicidios anuales":"SIDPOL - denuncias policiales");out.put("agrupacion",campo);out.put("indicador",indicador);out.put("total",totalReal==null?0:totalReal);observabilidad.registrar("backend","consulta_exitosa","ok",rid,(System.nanoTime()-started)/1_000_000);
+  Map<String,Object> out=new LinkedHashMap<>();out.put("filas",filas);out.put("fuente",hom?"INEI/CEIC - homicidios anuales":"SIDPOL - denuncias policiales");out.put("agrupacion",campo);out.put("indicador",indicador);out.put("total",totalReal==null?0:totalReal);observabilidad.registrar("backend","consulta_exitosa","ok",rid,(System.nanoTime()-started)/1_000_000,page,action);
   out.put("nota",hom?"Homicidios anuales con desglose territorial disponible; 2025 nacional preliminar no se desagrega por distrito.":"Suma de denuncias registradas según los filtros seleccionados.");return out;
-  } catch(IllegalArgumentException ex){observabilidad.registrar("backend","validacion_fallida","rechazada",rid,(System.nanoTime()-started)/1_000_000); throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,ex.getMessage());}
+  } catch(IllegalArgumentException ex){observabilidad.registrar("backend","validacion_fallida","rechazada",rid,(System.nanoTime()-started)/1_000_000,page,action); throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,ex.getMessage());}
+  catch(RuntimeException ex){observabilidad.registrar("backend","consulta_error","error",rid,(System.nanoTime()-started)/1_000_000,page,action);throw ex;}
+ }
+ private String pagePath(HttpServletRequest request){String path=request.getHeader("X-Page-Path");return path!=null&&path.matches("^/[A-Za-z0-9/_-]{0,119}$")&&!path.contains("//")?path:null;}
+ private String actionName(HttpServletRequest request,String fallback){String action=request.getHeader("X-Action");return action!=null&&action.matches("[A-Za-z0-9_-]{1,80}")?action:fallback;}
+ @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+ public ResponseEntity<Map<String,String>> parametroInvalido(MethodArgumentTypeMismatchException ex,HttpServletRequest request){
+  observabilidad.registrar("backend","validacion_fallida","rechazada",request.getHeader("X-Request-ID"),null,pagePath(request),actionName(request,"consulta_indicador"));
+  return ResponseEntity.badRequest().body(Map.of("error","Parámetro inválido"));
  }
 }

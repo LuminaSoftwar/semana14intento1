@@ -362,22 +362,14 @@ function initResultados(){
  $('descargar').addEventListener('click',()=>descargarConDatos({indicador:ind,departamento:dep,provincia:prov,distrito:dist,desde:p.desde,hasta:p.hasta}));
 }
 function descargarConDatos(data){
+ 
  const rows=[['METADATO','VALOR'],['Indicador',indicadores[data.indicador].nombre],['Departamento',data.departamento],['Provincia',data.provincia],['Distrito',data.distrito],['Unidad','Casos simulados'],['Fuente','Datos ficticios para prototipo UPN'],['Periodo',periodoTexto(data)],['Actualización','Octubre 2026'],['Metodología','Serie sintética sin validez estadística'],[],['Año','Casos simulados'],...ultima.map(x=>[x.a,x.v])];
  const csv='\uFEFF'+rows.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\r\n');
- const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='observatorio_datos_simulados.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='observatorio_datos_simulados.csv';document.body.append(a);a.click();window.registrarAnalitica?.('descargar_datos',crypto.randomUUID(),'resultados_csv');a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function initComparaciones(){periodoConfig('comparar-periodo');opciones($('comparar-a'),nombres);opciones($('comparar-b'),nombres);$('comparar-b').value='Arequipa';$('form-comparar').addEventListener('submit',comparar);comparar(new Event('submit'));}
-function initPreferencias(){
- let tam=Number(localStorage.getItem('obs-tam')||16);
- let alto=localStorage.getItem('obs-contraste')==='true';
- function aplicar(){document.documentElement.style.setProperty('--base',tam+'px');document.body.classList.toggle('contraste',alto);$('contraste').setAttribute('aria-pressed',String(alto));$('contraste').textContent=`Alto contraste: ${alto?'activado':'desactivado'}`;localStorage.setItem('obs-tam',String(tam));localStorage.setItem('obs-contraste',String(alto));if(ultima.length&&$('grafico'))dibujar(ultima);}
- $('texto-mas').addEventListener('click',()=>{tam=Math.min(32,tam+2);aplicar();});
- $('texto-menos').addEventListener('click',()=>{tam=Math.max(16,tam-2);aplicar();});
- $('contraste').addEventListener('click',()=>{alto=!alto;aplicar();});
- $('restablecer').addEventListener('click',()=>{tam=16;alto=false;aplicar();});aplicar();
-}
 document.addEventListener('DOMContentLoaded',async()=>{
- initPreferencias();
+ document.addEventListener('preferencias-lectura',()=>{if(ultima.length&&$('grafico'))dibujar(ultima);});
  aplicarPerfil();
  const estadoCatalogo=await cargarCatalogoTerritorial();
  window.dispatchEvent(new CustomEvent('observatorio:catalogo-listo',{detail:{territorios,completo:estadoCatalogo.completo,conteo:estadoCatalogo}}));

@@ -13,10 +13,13 @@ public class ObservabilidadService {
  private static final Logger log=LoggerFactory.getLogger(ObservabilidadService.class);
  private final JdbcTemplate db;
  public ObservabilidadService(JdbcTemplate db){this.db=db;}
- public void registrar(String source,String event,String status,String requestId,Long durationMs){
+ public boolean registrar(String source,String event,String status,String requestId,Long durationMs){
+  return registrar(source,event,status,requestId,durationMs,null,null);
+ }
+ public boolean registrar(String source,String event,String status,String requestId,Long durationMs,String pagePath,String action){
   log.info("observability source={} event={} result={} requestId={}",source,event,status,limitar(requestId,80));
-  try { db.update("INSERT INTO public.obs_telemetria_eventos(fuente,tipo_evento,resultado,request_id,duracion_ms,fecha_evento) VALUES (?,?,?,?,?,now())",
-    source,event,status,limitar(requestId,80),durationMs); } catch(DataAccessException ex) { log.warn("telemetry persistence unavailable: {}",ex.getClass().getSimpleName()); }
+  try { db.update("INSERT INTO public.obs_telemetria_eventos(fuente,tipo_evento,resultado,request_id,duracion_ms,fecha_evento,pagina,accion) VALUES (?,?,?,?,?,now(),?,?)",
+    source,event,status,limitar(requestId,80),durationMs,limitar(pagePath,120),limitar(action,80));return true; } catch(DataAccessException ex) { log.warn("telemetry persistence unavailable: {}",ex.getClass().getSimpleName());return false; }
  }
  public int importar(List<RegistroImportado> records){int n=0;for(var r:records){
   if(r==null||!Set.of("server","database").contains(r.source())||r.event()==null||r.event().isBlank()||r.event().length()>80)continue;

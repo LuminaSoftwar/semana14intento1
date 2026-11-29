@@ -108,3 +108,10 @@ body.contraste .boton-vista.activo{background:#ff0;color:#000}
 .leyenda-calor-escala span{display:inline-flex;align-items:center;gap:6px;font-size:.86rem}
 .leyenda-calor-escala i{display:inline-block;width:15px;height:15px;border-radius:3px;border:1px solid #718399}
 .leyenda-calor small{display:block;font-size:.78rem;line-height:1.4}
+body.contraste .entrada, body.contraste .perfil { background: #000; color: #fff; border-color: #fff; }
+body.contraste .entrada .text-secondary { color: #fff !important; }
+body.contraste .entrada a { color: #ff0; }
+body.contraste .entrada .btn { background: #000; color: #ff0; border-color: #ff0; }
+.herramientas-interior { flex-wrap: wrap; }
+.herramientas-interior button { min-height: 44px; }
+body.contraste :focus-visible { outline: 3px solid #ff0; outline-offset: 2px; }

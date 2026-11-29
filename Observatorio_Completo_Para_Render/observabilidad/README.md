@@ -2,19 +2,19 @@
 
 ## Arquitectura implementada
 
-1. **Frontend propio:** `static/js/observabilidad.js` captura tres eventos permitidos y los envía al backend. La API no acepta detalles arbitrarios ni datos del usuario. `X-Request-ID` puede correlacionar una consulta.
+1. **Frontend propio:** `static/js/observabilidad.js` registra consultas, filtros, descargas, comparaciones, ubicación, capas del mapa, restablecimientos, cambios de vista, accesibilidad, navegación y acciones de interfaz. Cada evento incluye ruta y control de origen, sin guardar valores de filtros ni texto escrito. `X-Request-ID` puede correlacionar frontend y backend.
 2. **Herramienta existente en Frontend:** GA4 está preconfigurado con el ID de medición del flujo Web creado para el proyecto. Si se cambia la propiedad, se puede sobrescribir mediante la variable `GA4_MEASUREMENT_ID` en Render. El ID de medición es público y no es una contraseña. La etiqueta empieza a enviar datos cuando se despliega esta versión. Verifica la recepción en el informe Tiempo real. 
 3. **Servidor:** Access LOG nativo de Tomcat activado por configuración. Se registran fecha, método, ruta sin query, protocolo, estado, bytes y duración; el patrón omite IP. Revisa Error LOG en los logs de aplicación de Render.
-4. **Backend propio:** eventos `consulta_iniciada`, `consulta_exitosa` y `validacion_fallida` en la consulta real. Se almacenan en PostgreSQL con resultado, duración y request ID opcional. No se guardan parámetros.
+4. **Backend propio:** los endpoints de consulta real y mapa registran `consulta_iniciada`, `consulta_exitosa`, `validacion_fallida` o `consulta_error`. Se almacenan en PostgreSQL con resultado, duración, ruta y request ID cuando se recibe. No se guardan parámetros de búsqueda.
 5. **SGBD:** PostgreSQL/Supabase. Los logs nativos se consultan desde el panel del proveedor según permisos. El repositorio propio solo recibe eventos normalizados importados manualmente; no reemplaza el log nativo.
 6. **Dashboard:** cuatro KPI y cuatro gráficos; muestra agregados de los últimos 30 días. La ausencia de datos se representa como cero o sin registros, nunca como actividad simulada.
 
 ## Instalación y configuración
 
 1. Descomprime el proyecto y abre `Observatorio_Completo_Para_Render`.
-2. Revisa primero si existe una tabla de telemetría equivalente en Supabase. La aplicación ya conserva las tablas de visitas y navegación. Si no existe equivalente, ejecuta `database/15_observabilidad.sql` en SQL Editor con una cuenta autorizada.
+2. Revisa primero si existe una tabla de telemetría equivalente en Supabase. La aplicación ya conserva las tablas de visitas y navegación. Ejecuta la versión actualizada de `database/15_observabilidad.sql` en SQL Editor para añadir `pagina` y `accion` a una tabla existente; el script es idempotente y conserva las filas.
 3. Define las variables que ya usa el despliegue (`DATABASE_URL`, credenciales y administrador). GA4 queda activado con el ID del flujo Web. Si se reemplaza por otra propiedad, define `GA4_MEASUREMENT_ID` en Render; no es necesario pegar la etiqueta manualmente en los HTML.
-4. Despliega y entra al panel de administración. Los eventos Frontend/Backend aparecen tras usar Consulta de indicadores.
+4. Despliega y entra al panel de administración. Los eventos Frontend aparecen agrupados por ruta y acción. Los eventos Backend aparecen después de consultar Indicadores, Comparaciones o Mapa. El Dashboard consulta Supabase desde el navegador, así que sus filtros y exportaciones generan eventos Frontend, no eventos Backend de consulta.
 5. Para añadir Access LOG o PostgreSQL CSVLOG, obtén una exportación permitida, normalízala localmente con los scripts en `herramientas/`, verifica que el JSONL no incluya datos sensibles y súbelo desde Administración. Máximo 1000 filas por carga.
 6. Revisa los gráficos, captura evidencias reales y completa las matrices de `formatos/`. No marques resultados pendientes como ejecutados.
 
