@@ -41,18 +41,40 @@ function actualizaGeo(nivel){
  provEl.disabled=false;distEl.disabled=false;actualizar();
 }
 
+// SIDPOL separa Lima Metropolitana y Región Lima; INEI las agrupa como Lima.
+function filtroHomicidios(r,dep,prov,dist){
+ const departamento=normalizar(r.departamento),provincia=normalizar(r.provincia);
+ const ubigeo=String(r.ubigeo||'').trim();
+ const esLima=departamento==='LIMA'||ubigeo.startsWith('15');
+ const esProvinciaLima=provincia==='LIMA'||ubigeo.startsWith('1501');
+ let coincideDepartamento=dep==='Todos'||departamento===normalizar(dep);
+ if(normalizar(dep)==='LIMA METROPOLITANA')coincideDepartamento=esLima&&esProvinciaLima;
+ if(['REGION LIMA','LIMA PROVINCIAS'].includes(normalizar(dep)))coincideDepartamento=esLima&&!esProvinciaLima;
+ if(['CALLAO','PROV. CONST. DEL CALLAO','PROVINCIA CONSTITUCIONAL DEL CALLAO'].includes(normalizar(dep))){
+  coincideDepartamento=ubigeo.startsWith('07')||['CALLAO','PROV. CONST. DEL CALLAO','PROVINCIA CONSTITUCIONAL DEL CALLAO'].includes(departamento);
+ }
+ return coincideDepartamento&&(prov==='Todos'||provincia===normalizar(prov))&&(dist==='Todos'||normalizar(r.distrito)===normalizar(dist));
+}
+
 function actualizar(){
  if(!filas.length)return;
  const anio=+$('filtro-periodo').value,comp=+$('filtro-comparacion').value;
  const total=suma(anio),prev=suma(comp),vals=Object.fromEntries(tipos.map(t=>[t,suma(anio,t)]));
  const dep=$('filtro-departamento').value,prov=$('filtro-provincia').value,dist=$('filtro-distrito-visible').value;
- let hom=null,notaH='';
- if(anio===2025){if(dep==='Todos'&&prov==='Todos'&&dist==='Todos'){
-   const r=homicidiosNacionales.find(x=>Number(x.anio)===2025);if(r){hom=Number(r.cantidad);notaH='Estimación preliminar nacional del INEI/CEIC (2025)';}
+ let hom=null,notaH='Sin registros disponibles para el año y territorio seleccionados';
+ if(anio===2025){
+  if(dep==='Todos'&&prov==='Todos'&&dist==='Todos'){
+   const r=homicidiosNacionales.find(x=>Number(x.anio)===2025);
+   if(r&&r.cantidad!==null&&r.cantidad!==''&&Number.isFinite(Number(r.cantidad))&&Number(r.cantidad)>=0){
+    hom=Number(r.cantidad);notaH='Estimación preliminar nacional del INEI/CEIC (2025)';
+   }
   }else notaH='Sin desglose territorial verificable para 2025';
  }else{
-  const lista=homicidios.filter(r=>Number(r.anio)===anio);
-  if(lista.length){hom=lista.filter(r=>(dep==='Todos'||normalizar(r.departamento)===normalizar(dep))&&(prov==='Todos'||normalizar(r.provincia)===normalizar(prov))&&(dist==='Todos'||normalizar(r.distrito)===normalizar(dist))).reduce((a,r)=>a+Number(r.cantidad),0);notaH='INEI/CEIC · muertes violentas dolosas';}
+  const lista=homicidios.filter(r=>Number(r.anio)===anio&&filtroHomicidios(r,dep,prov,dist));
+  const cantidades=lista.map(r=>r.cantidad);
+  if(lista.length&&cantidades.every(n=>n!==null&&n!==''&&Number.isFinite(Number(n))&&Number(n)>=0)){
+   hom=cantidades.reduce((total,n)=>total+Number(n),0);notaH='INEI/CEIC · muertes violentas dolosas';
+  }
  }
  $('kpi-homicidios').textContent=hom===null?'Sin datos':fmt(hom);
  const hnota=$('nota-homicidios');if(hnota)hnota.textContent=notaH;
