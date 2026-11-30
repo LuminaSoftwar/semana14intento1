@@ -3,6 +3,7 @@ package com.upn.observatorio.service;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.time.OffsetDateTime;
@@ -12,7 +13,20 @@ import java.util.*;
 public class ObservabilidadService {
  private static final Logger log=LoggerFactory.getLogger(ObservabilidadService.class);
  private final JdbcTemplate db;
+ @Value("${OBS_P07_TRACE_ENABLED:false}")
+ private boolean p07TraceEnabled;
  public ObservabilidadService(JdbcTemplate db){this.db=db;}
+ public boolean registrarTrazaSgbd(String requestId,String action,int groups){
+  if(!p07TraceEnabled)return false;
+  if(requestId==null||!requestId.matches("[A-Za-z0-9_-]{1,80}"))return false;
+  try {
+   return Boolean.TRUE.equals(db.queryForObject(
+    "SELECT public.obs_traza_consulta_p07(?, ?, ?)",Boolean.class,requestId,action,groups));
+  }catch(DataAccessException ex){
+   log.warn("P07 database trace unavailable requestId={} reason={}",requestId,ex.getClass().getSimpleName());
+   return false;
+  }
+ }
  public boolean registrar(String source,String event,String status,String requestId,Long durationMs){
   return registrar(source,event,status,requestId,durationMs,null,null);
  }
