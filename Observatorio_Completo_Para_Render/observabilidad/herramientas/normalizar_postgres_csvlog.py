@@ -11,12 +11,16 @@ import sys
 
 def iso(value):
     try:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            # Supabase Raw expresa la marca temporal en microsegundos Unix.
+            divisor = 1_000_000 if abs(value) >= 100_000_000_000_000 else 1000 if abs(value) >= 100_000_000_000 else 1
+            return datetime.datetime.fromtimestamp(value / divisor, datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
         stamp = str(value).strip().replace(' UTC', '+00:00')
         parsed = datetime.datetime.fromisoformat(stamp.replace(' ', 'T', 1))
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=datetime.timezone.utc)
         return parsed.astimezone(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError, OSError):
         return None
 
 
