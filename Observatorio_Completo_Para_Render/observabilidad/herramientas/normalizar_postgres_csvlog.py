@@ -1,39 +1,74 @@
 #!/usr/bin/env python3
-"""Reduce PostgreSQL CSVLOG a JSONL; nunca conserva consultas ni datos de conexión."""
-import csv,datetime,json,sys
+"""Normaliza CSVLOG, CSV y JSON de Supabase conservando el ID de una traza P07."""
+import csv
+import datetime
+import io
+import itertools
+import json
+import re
+import sys
+
 
 def iso(value):
- try:
-  parsed=datetime.datetime.fromisoformat(value.replace(' ','T',1))
-  if parsed.tzinfo is None:parsed=parsed.replace(tzinfo=datetime.timezone.utc)
-  return parsed.astimezone(datetime.timezone.utc).isoformat().replace('+00:00','Z')
- except Exception:return None
+    try:
+        stamp = str(value).strip().replace(' UTC', '+00:00')
+        parsed = datetime.datetime.fromisoformat(stamp.replace(' ', 'T', 1))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+        return parsed.astimezone(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
+    except (ValueError, TypeError):
+        return None
 
-reader=csv.reader(sys.stdin)
-first=next(reader,None)
-if first is None:raise SystemExit(0)
-# PostgreSQL CSVLOG has a fixed field order and normally no header.
-if len(first)>=15 and first[0].lower() not in {'timestamp','log_time'}:
- rows=[first]
- for row in rows:
-  stamp=iso(row[0]);severity=row[11] or 'LOG';tag=row[7] or 'event'
-  event='postgres_'+''.join(ch.lower() if ch.isalnum() else '_' for ch in tag)[:70].strip('_')
-  print(json.dumps({'timestamp':stamp,'source':'database','event':event,'status':severity,'duration_ms':None},ensure_ascii=False))
- for row in reader:
-  if len(row)<15:continue
-  stamp=iso(row[0]);severity=row[11] or 'LOG';tag=row[7] or 'event'
-  event='postgres_'+''.join(ch.lower() if ch.isalnum() else '_' for ch in tag)[:70].strip('_')
-  print(json.dumps({'timestamp':stamp,'source':'database','event':event,'status':severity,'duration_ms':None},ensure_ascii=False))
+
+def emitir(timestamp, severity, message='', event='postgres_log', request_id=None):
+    # Solo se extrae la marca controlada para el JSONL.
+    marker = re.search(r'\bobs_p07 request_id=([A-Za-z0-9_-]{1,80})(?=\s|$)', str(message))
+    if marker:
+        request_id = marker.group(1)
+        event = 'postgres_consulta_observada'
+    item = {'timestamp': iso(timestamp), 'source': 'database', 'event': event,
+            'status': severity or 'observed', 'duration_ms': None}
+    if request_id and re.fullmatch(r'[A-Za-z0-9_-]{1,80}', str(request_id)):
+        item['request_id'] = request_id
+    print(json.dumps(item, ensure_ascii=False))
+
+
+raw = sys.stdin.read().strip()
+if not raw:
+    raise SystemExit(0)
+
+if raw.startswith(('{', '[')):
+    payload = json.loads(raw)
+    entries = payload if isinstance(payload, list) else [payload]
+    for entry in entries:
+        original = entry.get('raw_log_data') or {}
+        attributes = original.get('log_attributes') or {}
+        emitir(entry.get('timestamp') or original.get('timestamp'),
+               entry.get('error_severity') or entry.get('parsed.error_severity')
+               or original.get('severity_text') or attributes.get('parsed.error_severity')
+               or entry.get('level'),
+               entry.get('event_message') or original.get('event_message', ''),
+               request_id=entry.get('request_id'))
 else:
- # Supabase Logs CSV exports can have a provider-specific schema. Use only
- # timestamp and a severity field when present; never copy the message column.
- header=[x.strip().lower() for x in first]
- if 'timestamp' not in header and 'log_time' not in header:
-  raise SystemExit('CSV no reconocido: se requiere CSVLOG PostgreSQL estándar o encabezado timestamp/log_time.')
- time_key='timestamp' if 'timestamp' in header else 'log_time'
- severity_key=next((k for k in ('level','severity','error_severity') if k in header),None)
- for row in reader:
-  data={header[i]:row[i] for i in range(min(len(header),len(row)))}
-  severity=data.get(severity_key,'observed') if severity_key else 'observed'
-  stamp=iso(data.get(time_key,''))
-  print(json.dumps({'timestamp':stamp,'source':'database','event':'postgres_log','status':severity or 'observed','duration_ms':None},ensure_ascii=False))
+    reader = csv.reader(io.StringIO(raw))
+    first = next(reader)
+    if len(first) >= 15 and first[0].lower() not in {'timestamp', 'log_time'}:
+        # CSVLOG PostgreSQL estándar, sin encabezado.
+        for row in itertools.chain([first], reader):
+            if len(row) < 15:
+                continue
+            tag = row[7] or 'event'
+            event = 'postgres_' + re.sub(r'[^a-z0-9]', '_', tag.lower())[:70].strip('_')
+            emitir(row[0], row[11] or 'LOG', row[13], event)
+    else:
+        header = [field.strip().lower() for field in first]
+        if 'timestamp' not in header and 'log_time' not in header:
+            raise SystemExit('CSV no reconocido: se requiere timestamp o log_time.')
+        for row in reader:
+            if not row:
+                continue
+            data = dict(zip(header, row))
+            emitir(data.get('timestamp') or data.get('log_time'),
+                   data.get('level') or data.get('severity') or data.get('error_severity'),
+                   data.get('event_message') or data.get('message', ''),
+                   request_id=data.get('request_id'))
