@@ -43,6 +43,7 @@ public class ConsultasRealesApiController {
   String sql="SELECT "+campo+" AS etiqueta, SUM(cantidad) AS cantidad FROM "+tabla+where+" GROUP BY "+campo+" ORDER BY "+(agrupar.equals("anio")||agrupar.equals("mes")?"etiqueta":"cantidad DESC")+" LIMIT 2000";
   List<Map<String,Object>> filas=db.queryForList(sql,args.toArray());
   Long totalReal=db.queryForObject("SELECT COALESCE(SUM(cantidad),0) FROM "+tabla+where,Long.class,args.toArray());
+  observabilidad.registrarTrazaSgbd(rid,action,filas.size());
   Map<String,Object> out=new LinkedHashMap<>();out.put("filas",filas);out.put("fuente",hom?"INEI/CEIC - homicidios anuales":"SIDPOL - denuncias policiales");out.put("agrupacion",campo);out.put("indicador",indicador);out.put("total",totalReal==null?0:totalReal);observabilidad.registrar("backend","consulta_exitosa","ok",rid,(System.nanoTime()-started)/1_000_000,page,action);
   out.put("nota",hom?"Homicidios anuales con desglose territorial disponible; 2025 nacional preliminar no se desagrega por distrito.":"Suma de denuncias registradas según los filtros seleccionados.");return out;
   } catch(IllegalArgumentException ex){observabilidad.registrar("backend","validacion_fallida","rechazada",rid,(System.nanoTime()-started)/1_000_000,page,action); throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,ex.getMessage());}
